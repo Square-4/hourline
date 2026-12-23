@@ -1,6 +1,6 @@
 # Hourline
 
-A clean-room practice rebuild of a week-view calendar, made before the haX.baby **Clone Hackathon** (Round 1, Dec 2026). The reference I studied is Google Calendar on the web.
+A clean-room practice rebuild of a week-view calendar, made before the haX.baby **Clone Hackathon** (Round 1, Dec 2026). The reference app is Google Calendar on the web.
 
 **This is a practice build. It is not affiliated with Google**, uses its own name, logo and colours, and contains no code, styles, images or fonts taken from Google. It says so on every screen.
 
