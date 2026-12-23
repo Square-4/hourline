@@ -5,7 +5,7 @@ import { HelpDialog } from './components/HelpDialog';
 import { Icon } from './components/Icon';
 import { MiniMonth } from './components/MiniMonth';
 import { ScopeDialog } from './components/ScopeDialog';
-import { formatRangeTitle, MINUTES_IN_DAY, nowMinutes, today } from './lib/dates';
+import { formatRangeShort, formatRangeTitle, MINUTES_IN_DAY, nowMinutes, today } from './lib/dates';
 import {
   addEvent,
   CalEvent,
@@ -188,9 +188,7 @@ export default function App() {
 
   return (
     <div className={`app${menuOpen ? ' menu-open' : ''}`}>
-      <p className="label-strip">
-        Practice build for the haX.baby Clone Hackathon. Not affiliated with Google.
-      </p>
+      <p className="label-strip">Practice build for the haX.baby Clone Hackathon. Not affiliated with Google.</p>
       <header className="topbar">
         <button className="icon-btn" onClick={() => setMenuOpen((o) => !o)} aria-label="Main menu" aria-expanded={menuOpen}>
           <Icon name="menu" />
@@ -211,7 +209,10 @@ export default function App() {
           </button>
         </span>
         <h1 className="range-title" aria-live="polite">
-          {title}
+          <span className="hide-narrow">{title}</span>
+          <span className="show-narrow">
+            {formatRangeShort(days[0], days[days.length - 1])}
+          </span>
         </h1>
         <span className="spacer" />
         <button className="icon-btn hide-narrow" onClick={() => setHelp(true)} aria-label="Keyboard shortcuts">

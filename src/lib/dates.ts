@@ -102,6 +102,14 @@ const longDate = fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'nu
 export const formatWeekday = (key: string) => weekdayShort.format(parseDay(key));
 export const formatLongDate = (key: string) => longDate.format(parseDay(key));
 
+/** Short title for narrow screens: 'Jan 2027' or 'Dec – Jan'. */
+export function formatRangeShort(first: string, last: string): string {
+  const a = parseDay(first);
+  const b = parseDay(last);
+  if (a.getMonth() === b.getMonth()) return `${monthShort.format(a)} ${a.getFullYear()}`;
+  return `${monthShort.format(a)} – ${monthShort.format(b)}`;
+}
+
 /** Title for a range of days: 'January 2027' or 'Dec 2026 – Jan 2027'. */
 export function formatRangeTitle(first: string, last: string): string {
   const a = parseDay(first);
