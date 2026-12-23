@@ -1,45 +1,46 @@
 # Hourline
 
-A clean-room practice rebuild of a week-view calendar, made before the haX.baby **Clone Hackathon** (Round 1, Dec 2026). The reference app is Google Calendar on the web.
+A calendar rebuilt from scratch, with Google Calendar on the web as the reference. It is a clean-room **practice build for the haX.baby Clone Hackathon** (Round 1, December 2026).
 
-**This is a practice build. It is not affiliated with Google**, uses its own name, logo and colours, and contains no code, styles, images or fonts taken from Google. It says so on every screen.
+**Live:** https://square-4.github.io/hourline/ (no sign-in, everything stays in your browser)
 
-Live page: https://square-4.github.io/hourline/
+> **Not affiliated with Google.** Hourline has its own name, logo and colours, and contains no code, styles, images or fonts taken from Google. Every screen says so.
+
+![Week view with overlapping events](docs/week-1440.png)
+
+| Month | Phone, 3 days | Dark |
+|---|---|---|
+| ![Month view](docs/month-1440.png) | ![Three days at 390px](docs/phone-390.png) | ![Week view, dark](docs/week-dark.png) |
+
+## Try it in one minute
+
+1. Press `j` for next week. Drag the red **Mock test** from Sunday to Saturday and choose **This and following events**.
+2. Press `k`: this week still has it on Sunday. Press `j` a few times: every later week has moved.
+3. Press `z`: one undo reverts the whole thing.
+4. Click any event, press `Esc`, then hold `Alt` and use the arrow keys to move it without a mouse.
+5. Open a second tab and change something. The first tab follows.
+6. Press `?` for every shortcut.
 
 ## What it does
 
-- **Week, 3-day and day views** on a 24-hour grid. It opens scrolled to 7 AM, and a red line marks the current time.
-- **Overlapping events sit side by side**, and an event widens into free columns to its right.
-- **Create** by clicking empty time (1 hour), dragging across empty time (any length, snapped to 15 minutes), pressing `c`, or using the Create button.
-- **Move** an event by dragging it, also to another day. **Resize** it by dragging its bottom edge. From the keyboard, `Alt` + arrows move it and `Alt` + `Shift` + ↑/↓ resize it.
-- **Repeating events:** daily, every weekday, or weekly. Changing or deleting one occurrence asks **This event / This and following events / All events**.
-- **Undo and redo** with `z` / `Shift`+`z`. One undo reverts one action, even when that action changed several records (a "this and following" edit).
-- **Saved in the browser** (IndexedDB). Other open tabs update straight away. If storage is blocked, the app keeps working and says changes won't be kept.
-- **The URL holds the view and date** (`#/week/2027-01-06`), so reload, back and shared links land on the same screen.
-- **Phones:** below 768px it opens in 3-day view, the sidebar becomes a slide-over, and a floating + button creates events. Tap to create, tap to open.
-- **Keyboard shortcuts** follow the reference app's own list where it has one. Press `?` in the app to see them all.
-
-| Keys | Does |
-|---|---|
-| `c` | Create an event |
-| `e` / `Enter` | Open the focused event |
-| `Delete` / `Backspace` | Delete the focused event |
-| `z` / `Shift`+`z` | Undo / redo |
-| `t` | Today |
-| `j` or `n` / `k` or `p` | Next / previous range |
-| `1` `d` · `2` `w` · `3` `x` | Day · week · 3-day view |
-| `Ctrl`+`s` | Save inside the editor |
-| `Esc` | Close a dialog |
+- **Five views:** day, week, 3 days, month and a schedule list. The view and date live in the URL (`#/week/2027-01-06`), so reload, Back and shared links work.
+- **Time grid:** overlapping events share the width and spread into free space. It opens in the morning, and a red line marks the current time.
+- **Create, move, resize** by mouse, by touch (press and hold) or by keyboard, in 15-minute steps. Dragging to an edge scrolls the grid. `Esc` cancels a drag.
+- **Repeating events:** daily, every weekday or weekly, with "This event / This and following events / All events" for every edit and delete.
+- **Undo and redo** for every change. One undo reverts one action, however many records it touched.
+- **Search** (`/`) finds the next occurrence of an event and jumps to it.
+- **Saving:** every change goes to IndexedDB at once, and other open tabs update. If storage is blocked, the app says so and keeps working. If saved data is damaged, it keeps a copy and starts fresh.
+- **Light and dark** follow the system setting. Layouts work from 1440px down to 390px.
 
 ## The hardest part
 
-Moving one occurrence of a weekly event "from next week on". For example, a Sunday mock test that moves to Saturday from the 17th:
+Moving one occurrence of a weekly event "from next week on":
 
-1. The old series is ended the day before (an `until` date). Skipped days and moved single occurrences after that point are handed to a new series.
-2. A new series starts on the moved day, with the same rule.
-3. The whole change is one undo step.
+1. The old series ends the day before.
+2. A new series starts on the new day. Skipped days, and occurrences that were moved by hand, go with it.
+3. Only the fields that really changed are passed on. If one occurrence was moved to 10 AM and you rename "all events", the others keep their own time.
 
-`tests/events.test.ts` checks this with fixed dates. `e2e/desktop.spec.ts` does it in a real browser: drag, choose "This and following events", check the earlier and later weeks, undo, redo, reload.
+All of it is one undo step. [`tests/random.test.ts`](tests/random.test.ts) makes 2,000 random edits and deletes and checks after each one that the edited box is exactly where it was put, that nothing else changed, and that the old list is untouched.
 
 ## Run it
 
@@ -48,39 +49,38 @@ Node 20 or newer.
 ```bash
 npm install
 npm run dev          # http://localhost:5173
-npm test             # 34 unit tests (Vitest)
-npm run test:e2e     # 10 browser tests (Playwright; uses installed Edge locally)
+npm test             # 54 unit tests (Vitest)
+npm run test:e2e     # 52 browser tests (Playwright; uses the installed Edge locally)
 npm run build        # production build in dist/
 ```
 
+GitHub Actions runs all tests on every push and publishes the site only if they pass.
+
 ## How it's built
 
-- **Stack:** React 18 + TypeScript + Vite, with plain CSS and custom properties. **React is the only runtime library**: dates, storage, undo and icons are small modules in `src/lib` and `src/components`.
-- **Size:** production JavaScript is about 56 KB gzipped, CSS about 3.5 KB.
-- **Accessibility:**
-  - Every event is a real button with a full spoken label.
-  - Dialogs use the native `<dialog>`, which traps focus, closes on `Esc` and returns focus.
-  - Focus rings show for keyboard users.
-  - Event colours have at least 4.5:1 contrast with white text.
-  - `prefers-reduced-motion` turns animation off.
+React 18, TypeScript, Vite and plain CSS with custom properties. **React is the only runtime library**; dates, storage, undo, search and icons are small modules in `src/`. The JavaScript is about 60 KB gzipped.
 
-[ARCHITECTURE.md](ARCHITECTURE.md) explains each file in plain English.
+[ARCHITECTURE.md](ARCHITECTURE.md) has the component tree, the data flow and a plain-English note on every file.
 
-## Not built (yet)
+## Tests
 
-- Month and schedule views
-- All-day events
-- Search
-- Time zones: times are local wall-clock times
-- Events that cross midnight
-- Dark mode
-- Dragging on touch screens: on phones you tap and use the editor instead
+- **Logic:** dates, overlap layout, repeat rules, all three edit scopes, undo, search, shortcuts and saved-data checks, plus the random edits above.
+- **Browser:** drag, resize, touch, keyboard-only use, two tabs, blocked and damaged storage, 2,000 events, midnight, bad links, and 390px with no sideways scroll. Every browser test also fails if the page logs an error.
+- **Accessibility:** axe finds no WCAG 2.2 A or AA problems in four views and three dialogs, in light and dark. Automated checks catch only part of what can be wrong, and it has not been tested with a screen reader.
 
-## How this was made, and AI use
+## Known limits
 
-I'm entering the Clone Hackathon solo. I chose the reference app and what to build. **Claude Code (Anthropic)**, my coding assistant, wrote most of the code and the tests from my instructions. [ARCHITECTURE.md](ARCHITECTURE.md) is there so I (and you) can follow every part.
+- No all-day or multi-day events. An event stays inside one day.
+- No time zones: times are local clock times.
+- Repeats are daily, weekdays or weekly, without an end date you can pick.
+- Events cannot be dragged with the mouse in month view (the keyboard works there).
+- Opening the page needs a connection. After that nothing does.
 
-Nothing was copied from Google: no scraping, no copied CSS or JS, no Google images or fonts. Layout and behaviour were rebuilt from the public product and Google's own help page on keyboard shortcuts.
+## AI use
+
+I'm entering the Clone Hackathon solo. I chose the reference app and what to build. **Claude Code (Anthropic)** wrote most of the code, the tests and these documents from my instructions, and ran the checks above.
+
+Nothing was copied from Google. Layout and behaviour were rebuilt from the public product and Google's own help page on keyboard shortcuts.
 
 ## Licence
 
