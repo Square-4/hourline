@@ -30,7 +30,6 @@ test('moves the Sunday mock test to Saturday "from next week on", then undoes it
 
   await page.keyboard.press('Shift+Z'); // redo, then it must survive a reload
   await expect(eventIn(page, '2027-01-16', 'Mock test')).toBeVisible();
-  await page.waitForTimeout(400);
   await page.reload();
   await expect(eventIn(page, '2027-01-16', 'Mock test')).toBeVisible();
   await page.keyboard.press('k');
@@ -43,7 +42,6 @@ test('creates an event from the keyboard and keeps it after a reload', async ({ 
   await page.getByLabel('Title').fill('Biology NCERT');
   await page.keyboard.press('Enter');
   await expect(page.locator('.event', { hasText: 'Biology NCERT' })).toBeVisible();
-  await page.waitForTimeout(400);
   await page.reload();
   await expect(page.locator('.event', { hasText: 'Biology NCERT' })).toBeVisible();
 });
@@ -74,10 +72,13 @@ test('moves an event from the keyboard', async ({ page }) => {
   const walk = eventIn(page, '2027-01-08', 'Walk');
   await walk.focus();
   await page.keyboard.press('Alt+ArrowDown');
-  await expect(eventIn(page, '2027-01-08', 'Walk')).toHaveAttribute('aria-label', /6:15pm to 7pm/);
-  await eventIn(page, '2027-01-08', 'Walk').focus();
+  await expect(eventIn(page, '2027-01-08', 'Walk')).toHaveAttribute('aria-label', /6:15pm – 7pm/);
   await page.keyboard.press('Alt+ArrowRight');
-  await expect(eventIn(page, '2027-01-09', 'Walk')).toBeVisible();
+  // The focus follows the event to its new day, and into the next week.
+  await expect(eventIn(page, '2027-01-09', 'Walk')).toBeFocused();
+  await page.keyboard.press('Alt+ArrowRight');
+  await expect(page).toHaveURL(/2027-01-10$/);
+  await expect(eventIn(page, '2027-01-10', 'Walk')).toBeFocused();
 });
 
 test('keeps the view and date in the URL', async ({ page }) => {

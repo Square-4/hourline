@@ -17,7 +17,7 @@ export default defineConfig({
     timeout: 120_000,
   },
   projects: [
-    { name: 'desktop', testMatch: 'desktop.spec.ts', use: { ...devices['Desktop Chrome'], ...browser, viewport: { width: 1440, height: 900 } } },
-    { name: 'phone', testMatch: 'phone.spec.ts', use: { ...browser, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false } },
+    { name: 'desktop', testMatch: /(desktop|editing|views|storage|a11y)\.spec\.ts/, use: { ...devices['Desktop Chrome'], ...browser, viewport: { width: 1440, height: 900 } } },
+    { name: 'phone', testMatch: 'phone.spec.ts', use: { ...browser, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
   ],
 });

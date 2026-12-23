@@ -14,7 +14,7 @@ function watchErrors(page: Page): string[] {
 export async function open(page: Page, hash = '') {
   await page.clock.install({ time: NOW });
   await page.goto(`/${hash}`);
-  await expect(page.locator('.grid')).toBeVisible();
+  await expect(page.locator('.grid, .month, .schedule, .empty').first()).toBeVisible();
 }
 
 export const col = (page: Page, day: string) => page.locator(`.day-col[data-day="${day}"]`);
@@ -32,3 +32,22 @@ export const test = base.extend<{ consoleErrors: string[] }>({
     { auto: true },
   ],
 });
+
+/** Drag from the middle of a box to a point, with a real mouse. */
+export async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, drop = true) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 10 });
+  if (drop) await page.mouse.up();
+}
+
+/** A point in a day column at an hour, e.g. 15.5 for 3:30 pm. */
+export async function at(page: Page, day: string, hour: number) {
+  const box = (await col(page, day).boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + (box.height / 24) * hour + 1 };
+}
+
+export const choose = async (page: Page, scope: string) => {
+  await page.getByLabel(scope, { exact: true }).check();
+  await page.getByRole('button', { name: 'OK' }).click();
+};
