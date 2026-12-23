@@ -13,7 +13,7 @@ export function sampleEvents(): CalEvent[] {
     { id: newId(), title: 'Physics revision', day: mon, start: h(6), end: h(7.5), color: 'teal', repeat: { freq: 'weekdays', skip: [] } },
     { id: newId(), title: 'Chemistry lecture', day: wed, start: h(10), end: h(12), color: 'grape' },
     { id: newId(), title: 'Doubt session', day: wed, start: h(11), end: h(12.5), color: 'sky' },
-    { id: newId(), title: 'Lunch', day: wed, start: h(11.5), end: h(12.25), color: 'amber' },
+    { id: newId(), title: 'Lunch', day: wed, start: h(12), end: h(12.75), color: 'amber' },
     { id: newId(), title: 'Walk', day: addDays(sun, 5), start: h(18), end: h(18.75), color: 'slate' },
   ];
 }

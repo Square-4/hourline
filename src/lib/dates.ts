@@ -15,8 +15,10 @@ export function parseDay(key: string): Date {
   return new Date(y, m - 1, d);
 }
 
-export function isDayKey(s: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(s) && dayKey(parseDay(s)) === s;
+/** Real calendar days from 1900 to 2199. The limit keeps every key four
+ *  digits long, so keys can be compared as text. */
+export function isDayKey(s: unknown): s is string {
+  return typeof s === 'string' && /^(19|20|21)\d{2}-\d{2}-\d{2}$/.test(s) && dayKey(parseDay(s)) === s;
 }
 
 export function addDays(key: string, n: number): string {
@@ -101,6 +103,8 @@ const longDate = fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'nu
 
 export const formatWeekday = (key: string) => weekdayShort.format(parseDay(key));
 export const formatLongDate = (key: string) => longDate.format(parseDay(key));
+
+export const formatMonth = (key: string) => monthYear.format(parseDay(key));
 
 /** Short title for narrow screens: 'Jan 2027' or 'Dec – Jan'. */
 export function formatRangeShort(first: string, last: string): string {

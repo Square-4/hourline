@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CalEvent, deleteOccurrence, editOccurrence, expand, Occurrence } from '../src/lib/events';
+import { CalEvent, deleteOccurrence, editOccurrence, expand, Occurrence, Patch } from '../src/lib/events';
 
 // 2027-01-03 is a Sunday.
 const mock: CalEvent = {
@@ -94,8 +94,52 @@ describe('editing a repeating event', () => {
     const tail = next.find((e) => e.repeat && e.id !== 'mock');
     expect(override?.seriesId).toBe(tail?.id);
     expect(override?.originalDay).toBe('2027-01-23');
-    expect(days(next)).toContain('2027-01-24 600');
+    // Only its time was changed, so it moves to Saturday and keeps 10 am.
+    expect(days(next)).toContain('2027-01-23 600');
     expect(days(next)).not.toContain('2027-01-23 840');
+    expect(days(next)).not.toContain('2027-01-24 600');
+  });
+
+  it('an occurrence on its own day stays there when the series moves', () => {
+    const moved = editOccurrence([mock], occ([mock], '2027-01-24'), { day: '2027-01-27' }, 'this');
+    const next = editOccurrence(moved, occ(moved, '2027-01-17'), { day: '2027-01-18' }, 'following');
+    expect(days(next)).toContain('2027-01-27 840');
+    expect(days(next)).not.toContain('2027-01-25 840');
+  });
+
+  // The editor sends every field, changed or not.
+  const full = (o: Occurrence, p: Patch): Patch => ({ title: o.title, day: o.day, start: o.start, end: o.end, color: o.color, ...p });
+
+  it('renaming a moved occurrence with "all" renames everything and moves nothing', () => {
+    const moved = editOccurrence([mock], occ([mock], '2027-01-10'), { day: '2027-01-11', start: 600, end: 660 }, 'this');
+    const box = occ(moved, '2027-01-11');
+    const next = editOccurrence(moved, box, full(box, { title: 'Full test' }), 'all');
+    expect(days(next)).toEqual(days(moved));
+    expect(expand(next, '2027-01-01', '2027-02-06').every((o) => o.title === 'Full test')).toBe(true);
+  });
+
+  it('dragging a moved occurrence with "all" leaves it where it was dropped', () => {
+    const moved = editOccurrence([mock], occ([mock], '2027-01-10'), { day: '2027-01-11' }, 'this');
+    const next = editOccurrence(moved, occ(moved, '2027-01-11'), { day: '2027-01-12', start: 600, end: 660 }, 'all');
+    expect(days(next)).toContain('2027-01-12 600');
+    expect(days(next)).toContain('2027-01-18 600');
+  });
+
+  it.each(['all', 'following'] as const)('a weekday series never loses a day to a Saturday drag (%s)', (scope) => {
+    const work: CalEvent = { ...mock, day: '2027-01-04', repeat: { freq: 'weekdays', skip: [] } };
+    const next = editOccurrence([work], occ([work], '2027-01-08'), { day: '2027-01-09' }, scope);
+    expect(days(next)).toEqual(days([work]));
+  });
+
+  it('daily to weekly keeps the weekday the user was looking at', () => {
+    const daily: CalEvent = { ...mock, day: '2027-01-04', repeat: { freq: 'daily', skip: [] } };
+    const next = editOccurrence([daily], occ([daily], '2027-01-13'), { repeat: { freq: 'weekly' } }, 'all');
+    expect(days(next)).toEqual(['2027-01-06 840', '2027-01-13 840', '2027-01-20 840', '2027-01-27 840', '2027-02-03 840']);
+  });
+
+  it('stopping the repeat for "all" keeps the box being edited', () => {
+    const next = editOccurrence([mock], occ([mock], '2027-01-17'), { repeat: null }, 'all');
+    expect(days(next)).toEqual(['2027-01-17 840']);
   });
 
   it('stopping the repeat for "this and following" leaves one event there', () => {

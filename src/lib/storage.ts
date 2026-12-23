@@ -55,7 +55,12 @@ export function isEvent(x: unknown): x is CalEvent {
     isDayKey(e.day) &&
     isValidTime(e.start, e.end) &&
     (COLORS as readonly string[]).includes(e.color) &&
-    (e.repeat === undefined || ['daily', 'weekdays', 'weekly'].includes(e.repeat.freq))
+    (e.seriesId === undefined || (typeof e.seriesId === 'string' && isDayKey(e.originalDay))) &&
+    (e.repeat === undefined ||
+      (['daily', 'weekdays', 'weekly'].includes(e.repeat?.freq) &&
+        Array.isArray(e.repeat.skip) &&
+        e.repeat.skip.every(isDayKey) &&
+        (e.repeat.until === undefined || isDayKey(e.repeat.until))))
   );
 }
 
@@ -79,9 +84,14 @@ export async function load(): Promise<{ events: CalEvent[] | null; status: LoadS
   return { events: null, status: 'reset' };
 }
 
+// Saves run one after another, so an older list can never land last.
+let queue: Promise<unknown> = Promise.resolve();
+
 export function save(events: CalEvent[]): Promise<void> {
   const value: Saved = { version: VERSION, events };
-  return run('readwrite', (s) => s.put(value, KEY)).then(() => undefined);
+  const job = queue.then(() => run('readwrite', (s) => s.put(value, KEY)));
+  queue = job.catch(() => undefined);
+  return job.then(() => undefined);
 }
 
 const channel = 'BroadcastChannel' in globalThis ? new BroadcastChannel('hourline') : null;
