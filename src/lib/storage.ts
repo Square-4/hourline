@@ -1,0 +1,100 @@
+// Saves events in IndexedDB and keeps open tabs in step.
+// If IndexedDB is blocked (some private windows), the app keeps working in
+// memory and says so.
+
+import { isDayKey } from './dates';
+import { CalEvent, COLORS, isValidTime } from './events';
+
+const DB_NAME = 'hourline';
+const STORE = 'kv';
+const KEY = 'state';
+const VERSION = 1;
+
+export type LoadStatus = 'ok' | 'fresh' | 'reset' | 'unavailable';
+
+interface Saved {
+  version: number;
+  events: CalEvent[];
+}
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in globalThis)) return reject(new Error('no IndexedDB'));
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('blocked'));
+  });
+}
+
+function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return openDb().then(
+    (db) =>
+      new Promise<T>((resolve, reject) => {
+        const tx = db.transaction(STORE, mode);
+        const req = fn(tx.objectStore(STORE));
+        tx.oncomplete = () => {
+          db.close();
+          resolve(req.result);
+        };
+        tx.onerror = tx.onabort = () => {
+          db.close();
+          reject(tx.error);
+        };
+      }),
+  );
+}
+
+export function isEvent(x: unknown): x is CalEvent {
+  const e = x as CalEvent;
+  return (
+    !!e &&
+    typeof e.id === 'string' &&
+    typeof e.title === 'string' &&
+    isDayKey(e.day) &&
+    isValidTime(e.start, e.end) &&
+    (COLORS as readonly string[]).includes(e.color) &&
+    (e.repeat === undefined || ['daily', 'weekdays', 'weekly'].includes(e.repeat.freq))
+  );
+}
+
+export async function load(): Promise<{ events: CalEvent[] | null; status: LoadStatus }> {
+  let raw: unknown;
+  try {
+    raw = await run('readonly', (s) => s.get(KEY));
+  } catch {
+    return { events: null, status: 'unavailable' };
+  }
+  if (raw === undefined) return { events: null, status: 'fresh' };
+  const saved = raw as Saved;
+  if (saved?.version === VERSION && Array.isArray(saved.events) && saved.events.every(isEvent))
+    return { events: saved.events, status: 'ok' };
+  // Unreadable or from an unknown version: keep a copy, start again.
+  try {
+    await run('readwrite', (s) => s.put(raw, `backup-${Date.now()}`));
+  } catch {
+    /* nothing more we can do */
+  }
+  return { events: null, status: 'reset' };
+}
+
+export function save(events: CalEvent[]): Promise<void> {
+  const value: Saved = { version: VERSION, events };
+  return run('readwrite', (s) => s.put(value, KEY)).then(() => undefined);
+}
+
+const channel = 'BroadcastChannel' in globalThis ? new BroadcastChannel('hourline') : null;
+
+export function announce(events: CalEvent[]): void {
+  channel?.postMessage(events);
+}
+
+export function onRemoteChange(fn: (events: CalEvent[]) => void): () => void {
+  if (!channel) return () => {};
+  const handler = (e: MessageEvent) => {
+    if (Array.isArray(e.data) && e.data.every(isEvent)) fn(e.data);
+  };
+  channel.addEventListener('message', handler);
+  return () => channel.removeEventListener('message', handler);
+}

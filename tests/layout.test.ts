@@ -35,6 +35,19 @@ describe('layoutDay', () => {
     expect(Object.values(result).every((v) => v.endsWith('/10'))).toBe(true);
   });
 
+  it('widens an event across free columns to its right', () => {
+    const placed = layoutDay([
+      { id: 'a', start: 540, end: 780 },
+      { id: 'b', start: 540, end: 600 },
+      { id: 'c', start: 540, end: 600 },
+      { id: 'd', start: 660, end: 720 },
+    ]);
+    // b and c fill columns 1 and 2 from 9 to 10; d starts at 11, so it can
+    // take both of them.
+    expect(placed.get('d')).toMatchObject({ column: 1, columns: 3, span: 2 });
+    expect(placed.get('a')).toMatchObject({ column: 0, span: 1 });
+  });
+
   it('chains overlaps into one cluster', () => {
     // a-b overlap, b-c overlap, a-c do not: still one cluster of 2 columns.
     expect(cols([['a', 540, 620], ['b', 600, 700], ['c', 680, 760]])).toEqual({ a: '0/2', b: '1/2', c: '0/2' });
