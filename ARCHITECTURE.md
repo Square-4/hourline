@@ -57,7 +57,7 @@ It holds the event list (with undo), the current view and date, and which dialog
 ## Tests
 
 - **`tests/`** (Vitest): 34 checks on the logic alone. Dates, overlap layout, repeat rules, all three scopes for edit and delete, and undo.
-- **`e2e/`** (Playwright): 9 checks in a real browser at 1440px and 390px. Each one also fails if the page logs any error.
+- **`e2e/`** (Playwright): 10 checks in a real browser at 1440px and 390px. Each one also fails if the page logs any error.
 
 ## If you want to change…
 

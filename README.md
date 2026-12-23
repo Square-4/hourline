@@ -49,7 +49,7 @@ Node 20 or newer.
 npm install
 npm run dev          # http://localhost:5173
 npm test             # 34 unit tests (Vitest)
-npm run test:e2e     # 9 browser tests (Playwright; uses installed Edge locally)
+npm run test:e2e     # 10 browser tests (Playwright; uses installed Edge locally)
 npm run build        # production build in dist/
 ```
 

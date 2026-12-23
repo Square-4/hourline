@@ -94,3 +94,14 @@ test('turns animation off when reduced motion is asked for', async ({ page }) =>
   const duration = await page.locator('.event').first().evaluate((el) => getComputedStyle(el).transitionDuration);
   expect(duration.split(',').every((d) => parseFloat(d) === 0)).toBe(true);
 });
+
+test('quick repeated range keys never lose a step', async ({ page }) => {
+  await open(page, '#/week/2027-01-06');
+  await page.keyboard.press('j');
+  await page.keyboard.press('j');
+  await page.keyboard.press('j');
+  await expect(page).toHaveURL(/#\/week\/2027-01-27$/);
+  await page.keyboard.press('k');
+  await page.keyboard.press('k');
+  await expect(page).toHaveURL(/#\/week\/2027-01-13$/);
+});

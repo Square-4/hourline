@@ -70,15 +70,24 @@ export default function App() {
   }, [events, status]);
 
   // ---- route <-> URL ----------------------------------------------------
+  // routeRef always holds the latest route, so two quick presses of j move
+  // two ranges even before React has re-rendered or the hashchange arrived.
+  const routeRef = useRef(route);
   useEffect(() => {
-    const onHash = () => setRoute(parseRoute(location.hash));
+    const onHash = () => {
+      routeRef.current = parseRoute(location.hash);
+      setRoute(routeRef.current);
+    };
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
   }, []);
   useEffect(() => {
     if (location.hash !== routeHash(route)) history.replaceState(null, '', routeHash(route));
   }, [route]);
-  const go = useCallback((r: Route) => {
+  const go = useCallback((next: Route | ((current: Route) => Route)) => {
+    const r = typeof next === 'function' ? next(routeRef.current) : next;
+    routeRef.current = r;
+    setRoute(r);
     location.hash = routeHash(r);
     setMenuOpen(false);
   }, []);
@@ -162,10 +171,10 @@ export default function App() {
     const k = e.key;
     if (k === '?') setHelp(true);
     else if (k === 'c') createNow();
-    else if (k === 't') go({ ...route, date: today() });
-    else if (k === 'j' || k === 'n') go(step(route, 1));
-    else if (k === 'k' || k === 'p') go(step(route, -1));
-    else if (k in KEY_TO_VIEW) go({ ...route, view: KEY_TO_VIEW[k] });
+    else if (k === 't') go((r) => ({ ...r, date: today() }));
+    else if (k === 'j' || k === 'n') go((r) => step(r, 1));
+    else if (k === 'k' || k === 'p') go((r) => step(r, -1));
+    else if (k in KEY_TO_VIEW) go((r) => ({ ...r, view: KEY_TO_VIEW[k] }));
     else if (k === 'z') dispatch({ type: 'undo' });
     else if (k === 'Z') dispatch({ type: 'redo' });
     else if (k === 'e' && focused.current) setEditing({ kind: 'edit', occ: focused.current });
@@ -197,14 +206,14 @@ export default function App() {
           <span className="brand-mark" aria-hidden="true" />
           Hourline
         </span>
-        <button className="btn btn-outline" onClick={() => go({ ...route, date: today() })}>
+        <button className="btn btn-outline" onClick={() => go((r) => ({ ...r, date: today() }))}>
           Today
         </button>
         <span className="nav-arrows">
-          <button className="icon-btn" onClick={() => go(step(route, -1))} aria-label={`Previous ${VIEW_LABEL[route.view].toLowerCase()}`}>
+          <button className="icon-btn" onClick={() => go((r) => step(r, -1))} aria-label={`Previous ${VIEW_LABEL[route.view].toLowerCase()}`}>
             <Icon name="left" />
           </button>
-          <button className="icon-btn" onClick={() => go(step(route, 1))} aria-label={`Next ${VIEW_LABEL[route.view].toLowerCase()}`}>
+          <button className="icon-btn" onClick={() => go((r) => step(r, 1))} aria-label={`Next ${VIEW_LABEL[route.view].toLowerCase()}`}>
             <Icon name="right" />
           </button>
         </span>
