@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef } from 'react';
+import { ReactNode, useLayoutEffect, useRef } from 'react';
 
 // A native <dialog> opened with showModal(): the browser traps focus,
 // closes it on Esc and puts focus back where it was.
@@ -14,7 +14,9 @@ export function Modal({
   className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // A layout effect, so close() runs while the dialog is still in the page;
+  // only then does the browser put focus back.
+  useLayoutEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
     return () => d?.close();

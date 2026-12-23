@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { EditorValues, EventEditor } from './components/EventEditor';
 import { Draft, Grid } from './components/Grid';
 import { HelpDialog } from './components/HelpDialog';
 import { Icon } from './components/Icon';
 import { MiniMonth } from './components/MiniMonth';
+import { Month } from './components/Month';
+import { Schedule } from './components/Schedule';
 import { ScopeDialog } from './components/ScopeDialog';
-import { formatRangeShort, formatRangeTitle, MINUTES_IN_DAY, nowMinutes, today } from './lib/dates';
+import { SearchDialog } from './components/SearchDialog';
+import { formatMonth, formatRangeShort, formatRangeTitle, MINUTES_IN_DAY, nowMinutes, today } from './lib/dates';
+import { eventKeyAction } from './lib/eventKeys';
 import {
   addEvent,
   CalEvent,
@@ -18,14 +22,16 @@ import {
   Scope,
 } from './lib/events';
 import { historyReducer } from './lib/history';
-import { parseRoute, Route, routeHash, step, View, VIEW_LABEL, VIEWS, visibleDays } from './lib/route';
+import { parseRoute, RANGE_NAME, Route, routeHash, step, View, VIEW_LABEL, VIEWS, visibleDays } from './lib/route';
 import { sampleEvents } from './lib/sample';
+import { Command, commandFor } from './lib/shortcuts';
 import { announce, load, LoadStatus, onRemoteChange, save } from './lib/storage';
 
 type Editing = { kind: 'new'; draft: Draft } | { kind: 'edit'; occ: Occurrence };
 type Asking = { action: 'edit' | 'delete'; occ: Occurrence; patch?: Patch; allowThis: boolean };
 
-const KEY_TO_VIEW: Record<string, View> = { '1': 'day', d: 'day', '2': 'week', w: 'week', '3': '3day', x: '3day' };
+/** Which box to focus after the next draw. */
+type FocusTarget = { key: string } | Pick<Occurrence, 'title' | 'day' | 'start' | 'end'>;
 
 export default function App() {
   const [hist, dispatch] = useReducer(historyReducer, { events: [], past: [], future: [] });
@@ -35,9 +41,10 @@ export default function App() {
   const [asking, setAsking] = useState<Asking | null>(null);
   const [help, setHelp] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [toast, setToast] = useState<{ text: string; undo: boolean } | null>(null);
   const [now, setNow] = useState(nowMinutes);
-  const focused = useRef<Occurrence | null>(null);
+  const focusNext = useRef<FocusTarget | null>(null);
   // The list last read from or written to storage; never saved again.
   const stored = useRef<CalEvent[] | null>(null);
 
@@ -60,13 +67,10 @@ export default function App() {
 
   useEffect(() => {
     if (status === 'loading' || status === 'unavailable' || events === stored.current) return;
-    const t = setTimeout(() => {
-      stored.current = events;
-      save(events)
-        .then(() => announce(events))
-        .catch(() => setStatus('unavailable'));
-    }, 150);
-    return () => clearTimeout(t);
+    stored.current = events;
+    save(events)
+      .then(() => announce(events))
+      .catch(() => setStatus('unavailable'));
   }, [events, status]);
 
   // ---- route <-> URL ----------------------------------------------------
@@ -99,18 +103,50 @@ export default function App() {
   }, []);
 
   // ---- changes ----------------------------------------------------------
-  const change = (next: CalEvent[], label: string) => {
-    dispatch({ type: 'change', events: next, label });
-    setToast(label);
+  const say = (text: string, undo = false) => setToast({ text, undo });
+
+  /** Show the day a box moved to, and put the focus on it. */
+  const follow = (to: FocusTarget & { day: string }) => {
+    focusNext.current = to;
+    if (!days.includes(to.day)) go((r) => ({ ...r, date: to.day }));
   };
 
-  const applyEdit = (occ: Occurrence, patch: Patch, scope: Scope) =>
-    change(editOccurrence(events, occ, patch, scope), 'Event saved');
-  const applyDelete = (occ: Occurrence, scope: Scope) => change(deleteOccurrence(events, occ, scope), 'Event deleted');
+  const change = (next: CalEvent[], label: string) => {
+    dispatch({ type: 'change', events: next, label });
+    say(label, true);
+  };
+  const undo = () => {
+    dispatch({ type: 'undo' });
+    say(hist.past.length ? 'Undone' : 'Nothing to undo');
+  };
+  const redo = () => {
+    dispatch({ type: 'redo' });
+    say(hist.future.length ? 'Redone' : 'Nothing to redo');
+  };
+
+  /** False if another tab deleted the event while a dialog was open here. */
+  const stillThere = (occ: Occurrence) => {
+    const found = expand(events, occ.day, occ.day).some((o) => o.key === occ.key);
+    if (!found) say('That event was changed in another tab. Nothing was saved.');
+    return found;
+  };
+
+  const applyEdit = (occ: Occurrence, patch: Patch, scope: Scope, label = 'Event saved') => {
+    if (!stillThere(occ)) return;
+    follow({ title: occ.title, day: occ.day, start: occ.start, end: occ.end, ...definedOnly(patch) });
+    change(editOccurrence(events, occ, patch, scope), label);
+  };
+  const applyDelete = (occ: Occurrence, scope: Scope) => {
+    if (stillThere(occ)) change(deleteOccurrence(events, occ, scope), 'Event deleted');
+  };
 
   const requestEdit = (occ: Occurrence, patch: Patch) => {
-    if (occ.seriesId) setAsking({ action: 'edit', occ, patch, allowThis: patch.repeat === undefined });
-    else applyEdit(occ, patch, 'this');
+    const freq = events.find((e) => e.id === occ.seriesId)?.repeat?.freq;
+    if (!freq) applyEdit(occ, patch, 'this');
+    else if (freq !== 'weekly' && patch.repeat === undefined && patch.day && patch.day !== occ.day) {
+      // It already happens every day, so a new day can only mean this one box.
+      applyEdit(occ, patch, 'this', 'Moved this event only');
+    } else setAsking({ action: 'edit', occ, patch, allowThis: patch.repeat === undefined });
   };
   const requestDelete = (occ: Occurrence) => {
     if (occ.seriesId) setAsking({ action: 'delete', occ, allowThis: true });
@@ -119,7 +155,7 @@ export default function App() {
 
   const createAt = (draft: Draft) => setEditing({ kind: 'new', draft });
   const createNow = () => {
-    const base = days.includes(today()) ? today() : days[0];
+    const base = days.includes(today()) ? today() : route.view === 'month' ? route.date : days[0];
     const start = Math.min(Math.ceil((nowMinutes() + 1) / 60) * 60, MINUTES_IN_DAY - 60);
     createAt({ day: base, start, end: start + 60 });
   };
@@ -137,6 +173,7 @@ export default function App() {
         color: v.color,
         repeat: v.repeat === 'none' ? undefined : { freq: v.repeat, skip: [] },
       };
+      follow(ev);
       change(addEvent(events, ev), 'Event created');
       return;
     }
@@ -162,24 +199,32 @@ export default function App() {
   };
 
   // ---- keyboard ---------------------------------------------------------
+  const run: Record<Command, () => void> = {
+    create: createNow,
+    search: () => setSearching(true),
+    help: () => setHelp(true),
+    undo,
+    redo,
+    today: () => go((r) => ({ ...r, date: today() })),
+    next: () => go((r) => step(r, 1)),
+    previous: () => go((r) => step(r, -1)),
+    day: () => setView('day'),
+    week: () => setView('week'),
+    month: () => setView('month'),
+    '3day': () => setView('3day'),
+    schedule: () => setView('schedule'),
+  };
+  const setView = (view: View) => go((r) => ({ ...r, view }));
+
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
   keyHandler.current = (e: KeyboardEvent) => {
-    const t = e.target as HTMLElement;
-    if (editing || asking || help) return;
-    if (t.closest('input, select, textarea, [contenteditable]')) return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const k = e.key;
-    if (k === '?') setHelp(true);
-    else if (k === 'c') createNow();
-    else if (k === 't') go((r) => ({ ...r, date: today() }));
-    else if (k === 'j' || k === 'n') go((r) => step(r, 1));
-    else if (k === 'k' || k === 'p') go((r) => step(r, -1));
-    else if (k in KEY_TO_VIEW) go((r) => ({ ...r, view: KEY_TO_VIEW[k] }));
-    else if (k === 'z') dispatch({ type: 'undo' });
-    else if (k === 'Z') dispatch({ type: 'redo' });
-    else if (k === 'e' && focused.current) setEditing({ kind: 'edit', occ: focused.current });
-    else return;
+    if (e.defaultPrevented || editing || asking || help || searching) return;
+    if (e.key === 'Escape' && menuOpen) return setMenuOpen(false);
+    if ((e.target as Element).closest?.('input, select, textarea, [contenteditable]')) return;
+    const command = commandFor(e);
+    if (!command) return;
     e.preventDefault();
+    run[command]();
   };
   useEffect(() => {
     const h = (e: KeyboardEvent) => keyHandler.current(e);
@@ -187,13 +232,41 @@ export default function App() {
     return () => removeEventListener('keydown', h);
   }, []);
 
+  /** Keys on a focused event, the same in every view. */
+  const onEventKey = (e: ReactKeyboardEvent, occ: Occurrence) => {
+    const action = eventKeyAction(e, occ, occurrences);
+    if (!action) {
+      if (e.altKey && e.key.startsWith('Arrow')) e.preventDefault(); // not "browser back"
+      return;
+    }
+    e.preventDefault();
+    if (action.type === 'delete') requestDelete(occ);
+    else if (action.type === 'open') setEditing({ kind: 'edit', occ });
+    else if (action.type === 'change') requestEdit(occ, action.patch);
+    else focusBox(action.key);
+  };
+
+  // Moving an event to another day draws a new box, so the focus is put back
+  // on it here; otherwise a keyboard user would start again at the page top.
+  useEffect(() => {
+    const to = focusNext.current;
+    if (!to || editing || asking || searching) return;
+    const box =
+      'key' in to
+        ? occurrences.find((o) => o.key === to.key)
+        : occurrences.find((o) => o.day === to.day && o.start === to.start && o.end === to.end && o.title === to.title);
+    focusNext.current = null;
+    if (box) focusBox(box.key);
+  });
+
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 6000);
     return () => clearTimeout(t);
-  }, [toast, hist.past.length]);
+  }, [toast]);
 
-  const title = formatRangeTitle(days[0], days[days.length - 1]);
+  const month = route.date.slice(0, 7);
+  const [from, to] = route.view === 'month' ? [`${month}-01`, `${month}-01`] : [days[0], days[days.length - 1]];
 
   return (
     <div className={`app${menuOpen ? ' menu-open' : ''}`}>
@@ -210,20 +283,21 @@ export default function App() {
           Today
         </button>
         <span className="nav-arrows">
-          <button className="icon-btn" onClick={() => go((r) => step(r, -1))} aria-label={`Previous ${VIEW_LABEL[route.view].toLowerCase()}`}>
+          <button className="icon-btn" onClick={() => go((r) => step(r, -1))} aria-label={`Previous ${RANGE_NAME[route.view]}`}>
             <Icon name="left" />
           </button>
-          <button className="icon-btn" onClick={() => go((r) => step(r, 1))} aria-label={`Next ${VIEW_LABEL[route.view].toLowerCase()}`}>
+          <button className="icon-btn" onClick={() => go((r) => step(r, 1))} aria-label={`Next ${RANGE_NAME[route.view]}`}>
             <Icon name="right" />
           </button>
         </span>
         <h1 className="range-title" aria-live="polite">
-          <span className="hide-narrow">{title}</span>
-          <span className="show-narrow">
-            {formatRangeShort(days[0], days[days.length - 1])}
-          </span>
+          <span className="hide-narrow">{route.view === 'month' ? formatMonth(from) : formatRangeTitle(from, to)}</span>
+          <span className="show-narrow">{formatRangeShort(from, to)}</span>
         </h1>
         <span className="spacer" />
+        <button className="icon-btn" onClick={() => setSearching(true)} aria-label="Search">
+          <Icon name="search" />
+        </button>
         <button className="icon-btn hide-narrow" onClick={() => setHelp(true)} aria-label="Keyboard shortcuts">
           <Icon name="help" />
         </button>
@@ -244,12 +318,12 @@ export default function App() {
           <Icon name="plus" size={24} />
           Create
         </button>
-        <MiniMonth selected={route.date} shown={days} onPick={(d) => go({ ...route, date: d })} />
+        <MiniMonth selected={route.date} shown={route.view === 'month' ? [] : days} onPick={(d) => go({ ...route, date: d })} />
         <button className="btn btn-link show-narrow" onClick={() => setHelp(true)}>
           Keyboard shortcuts
         </button>
         <p className="sidebar-note">
-          A clean-room practice rebuild of a week-view calendar. Everything stays in this browser.
+          A clean-room practice rebuild of a calendar. Everything stays in this browser.
         </p>
       </aside>
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
@@ -258,7 +332,7 @@ export default function App() {
         {(status === 'unavailable' || status === 'reset') && (
           <p className="notice" role="status">
             {status === 'unavailable'
-              ? 'This browser is blocking storage, so changes will be lost when you close the tab.'
+              ? 'This browser is blocking storage or has run out of space, so changes will be lost when you close the tab.'
               : 'Saved events could not be read, so Hourline started fresh. A copy of the old data was kept.'}
           </p>
         )}
@@ -268,6 +342,18 @@ export default function App() {
             <span />
             <span />
           </div>
+        ) : route.view === 'month' ? (
+          <Month
+            days={days}
+            month={month}
+            occurrences={occurrences}
+            onOpen={(occ) => setEditing({ kind: 'edit', occ })}
+            onCreate={createAt}
+            onEventKey={onEventKey}
+            onPickDay={(d) => go({ view: 'day', date: d })}
+          />
+        ) : route.view === 'schedule' ? (
+          <Schedule days={days} occurrences={occurrences} onOpen={(occ) => setEditing({ kind: 'edit', occ })} onEventKey={onEventKey} />
         ) : (
           <Grid
             days={days}
@@ -277,14 +363,13 @@ export default function App() {
             onOpen={(occ) => setEditing({ kind: 'edit', occ })}
             onCreate={createAt}
             onMove={requestEdit}
-            onDelete={requestDelete}
-            onFocusEvent={(o) => (focused.current = o)}
+            onEventKey={onEventKey}
             onPickDay={(d) => go({ view: 'day', date: d })}
           />
         )}
         {status !== 'loading' && occurrences.length === 0 && (
           <p className="empty" role="status">
-            Nothing planned here. Click or drag on the grid, or press <kbd>c</kbd>, to add an event.
+            Nothing planned here. Press <kbd>c</kbd> or use Create to add an event.
           </p>
         )}
       </main>
@@ -295,15 +380,9 @@ export default function App() {
 
       {toast && (
         <div className="toast" role="status">
-          <span>{toast}</span>
-          {hist.past.length > 0 && (
-            <button
-              className="btn btn-link"
-              onClick={() => {
-                dispatch({ type: 'undo' });
-                setToast(null);
-              }}
-            >
+          <span>{toast.text}</span>
+          {toast.undo && hist.past.length > 0 && (
+            <button className="btn btn-link" onClick={undo}>
               Undo
             </button>
           )}
@@ -341,6 +420,22 @@ export default function App() {
         />
       )}
       {help && <HelpDialog onClose={() => setHelp(false)} />}
+      {searching && (
+        <SearchDialog
+          events={events}
+          onClose={() => setSearching(false)}
+          onPick={(occ) => {
+            setSearching(false);
+            focusNext.current = { key: occ.key };
+            if (!days.includes(occ.day)) go((r) => ({ ...r, date: occ.day }));
+          }}
+        />
+      )}
     </div>
   );
 }
+
+const focusBox = (key: string) => document.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus();
+
+const definedOnly = (p: Patch) =>
+  Object.fromEntries(Object.entries({ title: p.title, day: p.day, start: p.start, end: p.end }).filter(([, v]) => v !== undefined));

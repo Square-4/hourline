@@ -7,6 +7,7 @@ const PATHS = {
   plus: 'M12 5v14M5 12h14',
   help: 'M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4.5M12 18h.01',
   close: 'M6 6l12 12M18 6L6 18',
+  search: 'M16 16l5 5',
 } as const;
 
 export function Icon({ name, size = 20 }: { name: keyof typeof PATHS; size?: number }) {
@@ -23,6 +24,7 @@ export function Icon({ name, size = 20 }: { name: keyof typeof PATHS; size?: num
       aria-hidden="true"
     >
       {name === 'help' && <circle cx="12" cy="12" r="9" />}
+      {name === 'search' && <circle cx="10.5" cy="10.5" r="6.5" />}
       <path d={PATHS[name]} />
     </svg>
   );

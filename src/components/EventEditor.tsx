@@ -1,5 +1,5 @@
-import { FormEvent, KeyboardEvent, useState } from 'react';
-import { formatWeekday, fromTimeInput, isDayKey, toTimeInput } from '../lib/dates';
+import { FormEvent, KeyboardEvent, useRef, useState } from 'react';
+import { formatWeekday, fromTimeInput, isDayKey, MINUTES_IN_DAY, toTimeInput, weekday } from '../lib/dates';
 import { Color, COLORS, Freq } from '../lib/events';
 import { Modal } from './Modal';
 
@@ -30,13 +30,29 @@ export function EventEditor({ heading, initial, canDelete, onSave, onDelete, onC
   const [repeat, setRepeat] = useState<Freq | 'none'>(initial.repeat);
   const [error, setError] = useState('');
 
+  // Changing the start keeps the event's length, as in the reference app.
+  const length = useRef(initial.end - initial.start);
+  const changeStart = (value: string) => {
+    setStart(value);
+    const s = fromTimeInput(value);
+    if (s !== null && length.current > 0) setEnd(toTimeInput(Math.min(s + length.current, MINUTES_IN_DAY)));
+  };
+  const changeEnd = (value: string) => {
+    setEnd(value);
+    const s = fromTimeInput(start);
+    const en = fromTimeInput(value);
+    if (s !== null && en !== null) length.current = en - s;
+  };
+
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     const s = fromTimeInput(start);
     const en = fromTimeInput(end);
-    if (!isDayKey(day)) return setError('Choose a valid date.');
+    if (!isDayKey(day)) return setError('Choose a date between 1900 and 2199.');
     if (s === null || en === null) return setError('Enter both times.');
     if (en <= s) return setError('The end time must be after the start time.');
+    if (repeat === 'weekdays' && (weekday(day) === 0 || weekday(day) === 6))
+      return setError('"Every weekday" has to start on a Monday to Friday. Choose another date or repeat.');
     onSave({ title: title.trim(), day, start: s, end: en, color, repeat });
   };
 
@@ -64,15 +80,15 @@ export function EventEditor({ heading, initial, canDelete, onSave, onDelete, onC
         <div className="editor-row">
           <label>
             Date
-            <input type="date" value={day} onChange={(e) => setDay(e.target.value)} required />
+            <input type="date" min="1900-01-01" max="2199-12-31" value={day} onChange={(e) => setDay(e.target.value)} required />
           </label>
           <label>
             Starts
-            <input type="time" step={900} value={start} onChange={(e) => setStart(e.target.value)} required />
+            <input type="time" step={900} value={start} onChange={(e) => changeStart(e.target.value)} required />
           </label>
           <label>
             Ends
-            <input type="time" step={900} value={end} onChange={(e) => setEnd(e.target.value)} required />
+            <input type="time" step={900} value={end} onChange={(e) => changeEnd(e.target.value)} required />
           </label>
         </div>
         <label className="editor-repeat">
