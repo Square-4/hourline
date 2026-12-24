@@ -25,11 +25,12 @@ A calendar rebuilt from scratch, with Google Calendar on the web as the referenc
 
 - **Five views:** day, week, 3 days, month and a schedule list. The view and date live in the URL (`#/week/2027-01-06`), so reload, Back and shared links work.
 - **Time grid:** overlapping events share the width and spread into free space. It opens in the morning, and a red line marks the current time.
-- **Create, move, resize** by mouse, by touch (press and hold) or by keyboard, in 15-minute steps. Dragging to an edge scrolls the grid. `Esc` cancels a drag.
+- **Create, move, resize** by mouse, by touch (press and hold) or by keyboard, in 15-minute steps. In month view, drag an event to another day. Dragging to an edge scrolls the grid. `Esc` cancels a drag.
 - **Repeating events:** daily, every weekday or weekly, with "This event / This and following events / All events" for every edit and delete.
 - **Undo and redo** for every change. One undo reverts one action, however many records it touched.
 - **Search** (`/`) finds the next occurrence of an event and jumps to it.
 - **Saving:** every change goes to IndexedDB at once, and other open tabs update. If storage is blocked, the app says so and keeps working. If saved data is damaged, it keeps a copy and starts fresh.
+- **Offline:** after the first visit it opens without a connection.
 - **Light and dark** follow the system setting. Layouts work from 1440px down to 390px.
 
 ## The hardest part
@@ -49,8 +50,8 @@ Node 20 or newer.
 ```bash
 npm install
 npm run dev          # http://localhost:5173
-npm test             # 54 unit tests (Vitest)
-npm run test:e2e     # 52 browser tests (Playwright; uses the installed Edge locally)
+npm test             # 55 unit tests (Vitest)
+npm run test:e2e     # 69 browser tests (Playwright; uses the installed Edge locally)
 npm run build        # production build in dist/
 ```
 
@@ -58,14 +59,15 @@ GitHub Actions runs all tests on every push and publishes the site only if they 
 
 ## How it's built
 
-React 18, TypeScript, Vite and plain CSS with custom properties. **React is the only runtime library**; dates, storage, undo, search and icons are small modules in `src/`. The JavaScript is about 60 KB gzipped.
+React 18, TypeScript, Vite and plain CSS with custom properties. **React is the only runtime library**; dates, storage, undo, search and icons are small modules in `src/`. The JavaScript is about 61 KB gzipped.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) has the component tree, the data flow and a plain-English note on every file.
 
 ## Tests
 
 - **Logic:** dates, overlap layout, repeat rules, all three edit scopes, undo, search, shortcuts and saved-data checks, plus the random edits above.
-- **Browser:** drag, resize, touch, keyboard-only use, two tabs, blocked and damaged storage, 2,000 events, midnight, bad links, and 390px with no sideways scroll. Every browser test also fails if the page logs an error.
+- **Random use:** 750 random key presses, clicks and drags in the browser, then a check that a reload shows exactly the same calendar.
+- **Browser:** drag, resize, touch, keyboard-only use, two tabs, blocked, full and damaged storage, no connection, 2,000 events, midnight, bad links, and 390px with no sideways scroll. Every browser test also fails if the page logs an error.
 - **Accessibility:** axe finds no WCAG 2.2 A or AA problems in four views and three dialogs, in light and dark. Automated checks catch only part of what can be wrong, and it has not been tested with a screen reader.
 
 ## Known limits
@@ -73,8 +75,7 @@ React 18, TypeScript, Vite and plain CSS with custom properties. **React is the 
 - No all-day or multi-day events. An event stays inside one day.
 - No time zones: times are local clock times.
 - Repeats are daily, weekdays or weekly, without an end date you can pick.
-- Events cannot be dragged with the mouse in month view (the keyboard works there).
-- Opening the page needs a connection. After that nothing does.
+- In month view, events can be dragged with the mouse or moved with the keyboard, but not by touch.
 
 ## AI use
 

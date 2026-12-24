@@ -67,12 +67,14 @@ A bad link falls back to the default view and today.
 | `search.ts` | Finds titles and picks each event's next occurrence. |
 | `sample.ts` | The example week for a first visit. |
 
+`public/sw.js` keeps a copy of the page and its files, so the app opens without a connection. When there is one, the page always comes from the network.
+
 ## src/components: what you see
 
 | File | What it does |
 |---|---|
 | `Grid.tsx` | The time grid and all dragging. Positions are kept in minutes, so scrolling in the middle of a drag never shifts the result. A 4px dead zone tells a click from a drag. On touch, a drag starts after a long press, so a swipe still scrolls. |
-| `Month.tsx` | The month. It measures its own height to decide how many events fit in a day. |
+| `Month.tsx` | The month, with dragging between days. It measures its own height to decide how many events fit in a day. |
 | `Schedule.tsx` | The list view. |
 | `MiniMonth.tsx` | The small calendar in the sidebar. |
 | `EventEditor.tsx` | The event form, with its checks. Changing the start keeps the length. |
@@ -91,7 +93,9 @@ A bad link falls back to the default view and today.
 | No search results | "No events match …" |
 | End before start, "every weekday" starting on a weekend, bad date | A message in the form; nothing is saved |
 | Event changed in another tab while you edit it | "That event was changed in another tab" |
-| Storage blocked or full | A banner; the app keeps working |
+| Storage blocked or full | A banner; the app keeps working. After a failed save, the next change tries again |
+| No connection | The app opens from its saved copy |
+| A change that would leave the years 1900 to 2199 | A message; nothing is changed |
 | Saved data damaged | A banner; a copy of the old data is kept |
 
 ## src/styles.css: the look
