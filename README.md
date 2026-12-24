@@ -6,11 +6,11 @@ A calendar rebuilt from scratch, with Google Calendar on the web as the referenc
 
 > **Not affiliated with Google.** Hourline has its own name, logo and colours, and contains no code, styles, images or fonts taken from Google. Every screen says so.
 
-![Week view with overlapping events](docs/week-1440.png)
+![A weekly event is dragged from Sunday to Saturday for this and following weeks, then one undo brings it back](docs/demo.gif)
 
-| Month | Phone, 3 days | Dark |
-|---|---|---|
-| ![Month view](docs/month-1440.png) | ![Three days at 390px](docs/phone-390.png) | ![Week view, dark](docs/week-dark.png) |
+| Week | Month | Phone, 3 days | Dark |
+|---|---|---|---|
+| ![Week view with overlapping events](docs/week-1440.png) | ![Month view](docs/month-1440.png) | ![Three days at 390px](docs/phone-390.png) | ![Week view, dark](docs/week-dark.png) |
 
 ## Try it in one minute
 
