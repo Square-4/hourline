@@ -43,17 +43,22 @@ let connection: IDBDatabase | null = null;
 let opening: Promise<IDBDatabase> | null = null;
 
 function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const go = (db: IDBDatabase) =>
+  const go = (tx: IDBTransaction) =>
     new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(STORE, mode);
       const req = fn(tx.objectStore(STORE));
       tx.oncomplete = () => resolve(req.result);
       tx.onerror = tx.onabort = () => reject(tx.error);
       if (mode === 'readwrite') tx.commit?.();
     });
-  if (connection) return go(connection);
+  if (connection) {
+    try {
+      return go(connection.transaction(STORE, mode));
+    } catch {
+      connection = null; // closed behind our back: open it again
+    }
+  }
   opening ??= openDb().finally(() => (opening = null));
-  return opening.then(go);
+  return opening.then((db) => go(db.transaction(STORE, mode)));
 }
 
 export function isEvent(x: unknown): x is CalEvent {

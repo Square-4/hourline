@@ -4,6 +4,8 @@ import { CalEvent, Occurrence } from '../lib/events';
 import { searchEvents } from '../lib/search';
 import { Modal } from './Modal';
 
+const LIMIT = 30;
+
 export function SearchDialog({ events, onPick, onClose }: { events: CalEvent[]; onPick: (occ: Occurrence) => void; onClose: () => void }) {
   const [query, setQuery] = useState('');
   const results = useMemo(() => searchEvents(events, query, today()), [events, query]);
@@ -44,10 +46,12 @@ export function SearchDialog({ events, onPick, onClose }: { events: CalEvent[]; 
           {!query.trim()
             ? 'Type part of a title. Enter opens the first result.'
             : results.length
-              ? `${results.length} ${results.length === 1 ? 'result' : 'results'}`
+              ? results.length > LIMIT
+                ? `Showing the first ${LIMIT} of ${results.length} results`
+                : `${results.length} ${results.length === 1 ? 'result' : 'results'}`
               : `No events match “${query.trim()}”.`}
         </p>
-        {results.map((o) => (
+        {results.slice(0, LIMIT).map((o) => (
           <button key={o.key} className="result" onClick={() => onPick(o)}>
             <span className={`dot color-${o.color}`} />
             <span className="row-title">{o.title}</span>

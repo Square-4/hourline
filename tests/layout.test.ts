@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutDay } from '../src/lib/layout';
+import { drawnSpan, layoutDay } from '../src/lib/layout';
 
 const cols = (spans: [string, number, number][]) => {
   const placed = layoutDay(spans.map(([id, start, end]) => ({ id, start, end })));
@@ -51,5 +51,11 @@ describe('layoutDay', () => {
   it('chains overlaps into one cluster', () => {
     // a-b overlap, b-c overlap, a-c do not: still one cluster of 2 columns.
     expect(cols([['a', 540, 620], ['b', 600, 700], ['c', 680, 760]])).toEqual({ a: '0/2', b: '1/2', c: '0/2' });
+  });
+
+  it('draws very short events tall enough to read, inside the day', () => {
+    expect(drawnSpan(540, 555)).toEqual({ start: 540, end: 570 });
+    expect(drawnSpan(540, 600)).toEqual({ start: 540, end: 600 });
+    expect(drawnSpan(1425, 1440)).toEqual({ start: 1410, end: 1440 });
   });
 });

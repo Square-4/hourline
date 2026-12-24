@@ -284,6 +284,32 @@ kbd {
 }
 .fab {
   display: none;
+  place-items: center;
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: var(--radius-l);
+  background: var(--raised);
+  color: var(--accent-text);
+  box-shadow: var(--shadow-3);
+  z-index: 10;
+  cursor: pointer;
+}
+/* wide screens with the sidebar put away by the menu button */
+.side-hidden {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+.side-hidden .sidebar {
+  display: none;
+}
+.side-hidden .main {
+  grid-column: 1 / -1;
+}
+.side-hidden .fab {
+  display: grid;
 }
 
 /* ---- mini month -------------------------------------------------------- */
@@ -635,6 +661,13 @@ kbd {
 .chip {
   color: #fff;
 }
+.chip.is-moving {
+  opacity: 0.55;
+  cursor: grabbing;
+}
+.month-day.is-target {
+  background: var(--accent-soft);
+}
 .more {
   background: transparent;
   font-weight: 500;
@@ -759,6 +792,9 @@ kbd {
   to {
     background-position: -200% 0;
   }
+}
+.toast-area {
+  position: absolute;
 }
 .toast {
   position: fixed;
@@ -992,19 +1028,6 @@ kbd {
   }
   .fab {
     display: grid;
-    place-items: center;
-    position: fixed;
-    right: var(--space-4);
-    bottom: var(--space-4);
-    width: 56px;
-    height: 56px;
-    border: 0;
-    border-radius: var(--radius-l);
-    background: var(--raised);
-    color: var(--accent-text);
-    box-shadow: var(--shadow-3);
-    z-index: 10;
-    cursor: pointer;
   }
 }
 @media (max-width: 767px) {

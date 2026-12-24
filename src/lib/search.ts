@@ -5,8 +5,6 @@ import { addDays } from './dates';
 import { CalEvent, expand, Occurrence } from './events';
 import { inOrder } from './eventKeys';
 
-const LIMIT = 30;
-
 export function searchEvents(events: CalEvent[], query: string, today: string): Occurrence[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
@@ -23,5 +21,5 @@ export function searchEvents(events: CalEvent[], query: string, today: string): 
       if (last) past.push(last);
     }
   }
-  return [...inOrder(upcoming), ...inOrder(past).reverse()].slice(0, LIMIT);
+  return [...inOrder(upcoming), ...inOrder(past).reverse()];
 }

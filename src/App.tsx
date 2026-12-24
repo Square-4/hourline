@@ -9,7 +9,7 @@ import { Schedule } from './components/Schedule';
 import { ScopeDialog } from './components/ScopeDialog';
 import { SearchDialog } from './components/SearchDialog';
 import { formatMonth, formatRangeShort, formatRangeTitle, MINUTES_IN_DAY, nowMinutes, today } from './lib/dates';
-import { eventKeyAction } from './lib/eventKeys';
+import { eventKeyAction, inOrder } from './lib/eventKeys';
 import {
   addEvent,
   CalEvent,
@@ -25,22 +25,24 @@ import { historyReducer } from './lib/history';
 import { parseRoute, RANGE_NAME, Route, routeHash, step, View, VIEW_LABEL, VIEWS, visibleDays } from './lib/route';
 import { sampleEvents } from './lib/sample';
 import { Command, commandFor } from './lib/shortcuts';
-import { announce, load, LoadStatus, onRemoteChange, save } from './lib/storage';
+import { announce, isEvent, load, LoadStatus, onRemoteChange, save } from './lib/storage';
 
 type Editing = { kind: 'new'; draft: Draft } | { kind: 'edit'; occ: Occurrence };
-type Asking = { action: 'edit' | 'delete'; occ: Occurrence; patch?: Patch; allowThis: boolean };
+type Asking = { action: 'edit' | 'delete'; occ: Occurrence; patch?: Patch; allowThis: boolean; byKey?: boolean };
 
 /** Which box to focus after the next draw. */
 type FocusTarget = { key: string } | Pick<Occurrence, 'title' | 'day' | 'start' | 'end'>;
 
 export default function App() {
   const [hist, dispatch] = useReducer(historyReducer, { events: [], past: [], future: [] });
-  const [status, setStatus] = useState<LoadStatus | 'loading'>('loading');
+  const [status, setStatus] = useState<LoadStatus | 'loading' | 'unsaved'>('loading');
   const [route, setRoute] = useState<Route>(() => parseRoute(location.hash));
   const [editing, setEditing] = useState<Editing | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [help, setHelp] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false); // the slide-in sidebar on narrow screens
+  const [sideHidden, setSideHidden] = useState(false); // the fixed one on wide screens
+  const wide = useMedia('(min-width: 1024px)');
   const [searching, setSearching] = useState(false);
   const [toast, setToast] = useState<{ text: string; undo: boolean } | null>(null);
   const [now, setNow] = useState(nowMinutes);
@@ -54,23 +56,35 @@ export default function App() {
 
   // ---- load, save, sync -------------------------------------------------
   useEffect(() => {
-    load().then(({ events: saved, status: s }) => {
-      stored.current = saved;
-      dispatch({ type: 'replace', events: saved ?? sampleEvents() });
-      setStatus(s);
-    });
-    return onRemoteChange((list) => {
+    const read = () =>
+      load().then(({ events: saved, status: s }) => {
+        stored.current = saved;
+        dispatch({ type: 'replace', events: saved ?? sampleEvents() });
+        setStatus(s);
+      });
+    read();
+    // A page brought back by the Back button missed what other tabs did.
+    const onShow = (e: PageTransitionEvent) => e.persisted && read();
+    addEventListener('pageshow', onShow);
+    const stop = onRemoteChange((list) => {
       stored.current = list;
       dispatch({ type: 'replace', events: list });
     });
+    return () => {
+      removeEventListener('pageshow', onShow);
+      stop();
+    };
   }, []);
 
   useEffect(() => {
     if (status === 'loading' || status === 'unavailable' || events === stored.current) return;
     stored.current = events;
     save(events)
-      .then(() => announce(events))
-      .catch(() => setStatus('unavailable'));
+      .then(() => {
+        announce(events);
+        setStatus((s) => (s === 'unsaved' ? 'ok' : s));
+      })
+      .catch(() => setStatus('unsaved')); // the next change tries again
   }, [events, status]);
 
   // ---- route <-> URL ----------------------------------------------------
@@ -111,9 +125,15 @@ export default function App() {
     if (!days.includes(to.day)) go((r) => ({ ...r, date: to.day }));
   };
 
-  const change = (next: CalEvent[], label: string) => {
+  const change = (next: CalEvent[], label: string): boolean => {
+    // Never keep something that could not be read back after a reload.
+    if (!next.every(isEvent)) {
+      say('Hourline only covers the years 1900 to 2199. Nothing was changed.');
+      return false;
+    }
     dispatch({ type: 'change', events: next, label });
     say(label, true);
+    return true;
   };
   const undo = () => {
     dispatch({ type: 'undo' });
@@ -133,11 +153,17 @@ export default function App() {
 
   const applyEdit = (occ: Occurrence, patch: Patch, scope: Scope, label = 'Event saved') => {
     if (!stillThere(occ)) return;
-    follow({ title: occ.title, day: occ.day, start: occ.start, end: occ.end, ...definedOnly(patch) });
-    change(editOccurrence(events, occ, patch, scope), label);
+    if (change(editOccurrence(events, occ, patch, scope), label))
+      follow({ title: occ.title, day: occ.day, start: occ.start, end: occ.end, ...definedOnly(patch) });
   };
-  const applyDelete = (occ: Occurrence, scope: Scope) => {
-    if (stillThere(occ)) change(deleteOccurrence(events, occ, scope), 'Event deleted');
+  const applyDelete = (occ: Occurrence, scope: Scope, byKey = false) => {
+    if (!stillThere(occ)) return;
+    const next = deleteOccurrence(events, occ, scope);
+    if (!change(next, 'Event deleted') || !byKey) return;
+    // Keyboard users carry on from the event that came after.
+    const left = inOrder(expand(next, days[0], days[days.length - 1]));
+    const after = left.find((o) => o.day > occ.day || (o.day === occ.day && o.start >= occ.start)) ?? left[left.length - 1];
+    if (after) focusNext.current = { key: after.key };
   };
 
   const requestEdit = (occ: Occurrence, patch: Patch) => {
@@ -148,9 +174,9 @@ export default function App() {
       applyEdit(occ, patch, 'this', 'Moved this event only');
     } else setAsking({ action: 'edit', occ, patch, allowThis: patch.repeat === undefined });
   };
-  const requestDelete = (occ: Occurrence) => {
-    if (occ.seriesId) setAsking({ action: 'delete', occ, allowThis: true });
-    else applyDelete(occ, 'this');
+  const requestDelete = (occ: Occurrence, byKey = false) => {
+    if (occ.seriesId) setAsking({ action: 'delete', occ, allowThis: true, byKey });
+    else applyDelete(occ, 'this', byKey);
   };
 
   const createAt = (draft: Draft) => setEditing({ kind: 'new', draft });
@@ -173,8 +199,7 @@ export default function App() {
         color: v.color,
         repeat: v.repeat === 'none' ? undefined : { freq: v.repeat, skip: [] },
       };
-      follow(ev);
-      change(addEvent(events, ev), 'Event created');
+      if (change(addEvent(events, ev), 'Event created')) follow(ev);
       return;
     }
     const { occ } = e;
@@ -220,7 +245,8 @@ export default function App() {
   keyHandler.current = (e: KeyboardEvent) => {
     if (e.defaultPrevented || editing || asking || help || searching) return;
     if (e.key === 'Escape' && menuOpen) return setMenuOpen(false);
-    if ((e.target as Element).closest?.('input, select, textarea, [contenteditable]')) return;
+    // The view picker is the only field outside a dialog. It stays focused
+    // after a choice, so its keys must still run the shortcuts.
     const command = commandFor(e);
     if (!command) return;
     e.preventDefault();
@@ -234,13 +260,13 @@ export default function App() {
 
   /** Keys on a focused event, the same in every view. */
   const onEventKey = (e: ReactKeyboardEvent, occ: Occurrence) => {
-    const action = eventKeyAction(e, occ, occurrences);
+    const action = eventKeyAction(e, occ, occurrences.filter((o) => boxFor(o.key))); // only those drawn
     if (!action) {
       if (e.altKey && e.key.startsWith('Arrow')) e.preventDefault(); // not "browser back"
       return;
     }
     e.preventDefault();
-    if (action.type === 'delete') requestDelete(occ);
+    if (action.type === 'delete') requestDelete(occ, true);
     else if (action.type === 'open') setEditing({ kind: 'edit', occ });
     else if (action.type === 'change') requestEdit(occ, action.patch);
     else focusBox(action.key);
@@ -256,7 +282,9 @@ export default function App() {
         ? occurrences.find((o) => o.key === to.key)
         : occurrences.find((o) => o.day === to.day && o.start === to.start && o.end === to.end && o.title === to.title);
     focusNext.current = null;
-    if (box) focusBox(box.key);
+    if (box && !focusBox(box.key))
+      // In month view it can be behind that day's "+N more".
+      document.querySelector<HTMLElement>(`[data-day="${box.day}"] .more`)?.focus();
   });
 
   useEffect(() => {
@@ -269,10 +297,15 @@ export default function App() {
   const [from, to] = route.view === 'month' ? [`${month}-01`, `${month}-01`] : [days[0], days[days.length - 1]];
 
   return (
-    <div className={`app${menuOpen ? ' menu-open' : ''}`}>
+    <div className={`app${!wide && menuOpen ? ' menu-open' : ''}${wide && sideHidden ? ' side-hidden' : ''}`}>
       <p className="label-strip">Practice build for the haX.baby Clone Hackathon. Not affiliated with Google.</p>
       <header className="topbar">
-        <button className="icon-btn" onClick={() => setMenuOpen((o) => !o)} aria-label="Main menu" aria-expanded={menuOpen}>
+        <button
+          className="icon-btn"
+          onClick={() => (wide ? setSideHidden((h) => !h) : setMenuOpen((o) => !o))}
+          aria-label="Main menu"
+          aria-expanded={wide ? !sideHidden : menuOpen}
+        >
           <Icon name="menu" />
         </button>
         <span className="brand">
@@ -329,9 +362,9 @@ export default function App() {
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
 
       <main className="main">
-        {(status === 'unavailable' || status === 'reset') && (
+        {(status === 'unavailable' || status === 'unsaved' || status === 'reset') && (
           <p className="notice" role="status">
-            {status === 'unavailable'
+            {status !== 'reset'
               ? 'This browser is blocking storage or has run out of space, so changes will be lost when you close the tab.'
               : 'Saved events could not be read, so Hourline started fresh. A copy of the old data was kept.'}
           </p>
@@ -349,6 +382,7 @@ export default function App() {
             occurrences={occurrences}
             onOpen={(occ) => setEditing({ kind: 'edit', occ })}
             onCreate={createAt}
+            onMove={requestEdit}
             onEventKey={onEventKey}
             onPickDay={(d) => go({ view: 'day', date: d })}
           />
@@ -378,19 +412,22 @@ export default function App() {
         <Icon name="plus" size={28} />
       </button>
 
-      {toast && (
-        <div className="toast" role="status">
-          <span>{toast.text}</span>
-          {toast.undo && hist.past.length > 0 && (
-            <button className="btn btn-link" onClick={undo}>
-              Undo
+      {/* Always in the page, so screen readers announce what appears in it. */}
+      <div className="toast-area" role="status">
+        {toast && (
+          <div className="toast">
+            <span>{toast.text}</span>
+            {toast.undo && hist.past.length > 0 && (
+              <button className="btn btn-link" onClick={undo}>
+                Undo
+              </button>
+            )}
+            <button className="icon-btn small" onClick={() => setToast(null)} aria-label="Dismiss">
+              <Icon name="close" size={16} />
             </button>
-          )}
-          <button className="icon-btn small" onClick={() => setToast(null)} aria-label="Dismiss">
-            <Icon name="close" size={16} />
-          </button>
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
       {editing && (
         <EventEditor
@@ -415,7 +452,7 @@ export default function App() {
             const a = asking;
             setAsking(null);
             if (a.action === 'edit') applyEdit(a.occ, a.patch!, scope);
-            else applyDelete(a.occ, scope);
+            else applyDelete(a.occ, scope, a.byKey);
           }}
         />
       )}
@@ -435,7 +472,25 @@ export default function App() {
   );
 }
 
-const focusBox = (key: string) => document.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus();
+const boxFor = (key: string) => document.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+
+function focusBox(key: string): boolean {
+  const box = boxFor(key);
+  box?.focus();
+  return !!box;
+}
+
+function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const list = matchMedia(query);
+    const update = () => setMatches(list.matches);
+    update();
+    list.addEventListener('change', update);
+    return () => list.removeEventListener('change', update);
+  }, [query]);
+  return matches;
+}
 
 const definedOnly = (p: Patch) =>
   Object.fromEntries(Object.entries({ title: p.title, day: p.day, start: p.start, end: p.end }).filter(([, v]) => v !== undefined));

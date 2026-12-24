@@ -13,7 +13,7 @@ import {
   today,
 } from '../lib/dates';
 import { eventLabel, Occurrence, Patch } from '../lib/events';
-import { layoutDay } from '../lib/layout';
+import { drawnSpan, layoutDay } from '../lib/layout';
 
 export interface Draft {
   day: string;
@@ -169,8 +169,11 @@ export function Grid(props: Props) {
     setCreatePreview(null);
   };
 
-  const onPointerUp = () => {
+  const onPointerUp = (e: PointerEvent) => {
     const g = gesture.current;
+    pointer.current.x = e.clientX;
+    pointer.current.y = e.clientY;
+    update();
     const { move, create } = latest.current;
     finish();
     if (!g?.moved) return;
@@ -238,6 +241,10 @@ export function Grid(props: Props) {
   };
 
   const pct = (minutes: number) => `${(minutes / MINUTES_IN_DAY) * 100}%`;
+  const vertical = (e: { start: number; end: number }) => {
+    const box = drawnSpan(e.start, e.end);
+    return { top: pct(box.start), height: pct(box.end - box.start) };
+  };
 
   return (
     <div className="grid" style={{ ['--days' as string]: days.length }}>
@@ -255,7 +262,7 @@ export function Grid(props: Props) {
           </button>
         ))}
       </div>
-      <div className="grid-scroll" ref={scrollRef}>
+      <div className="grid-scroll" ref={scrollRef} onScroll={update}>
         <div className="grid-inner">
           <div className="gutter" aria-hidden="true">
             {HOURS.map((h) => (
@@ -267,7 +274,7 @@ export function Grid(props: Props) {
           <div className="grid-body" ref={bodyRef} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={finish}>
             {days.map((d) => {
               const list = byDay.get(d) ?? [];
-              const placed = layoutDay(list.map((o) => ({ id: o.key, start: o.start, end: o.end })));
+              const placed = layoutDay(list.map((o) => ({ id: o.key, ...drawnSpan(o.start, o.end) })));
               const ghost = createPreview?.day === d ? createPreview : draft?.day === d ? draft : null;
               return (
                 <div
@@ -291,8 +298,7 @@ export function Grid(props: Props) {
                         key={o.key}
                         className={`event color-${o.color}${moving ? ' is-moving' : ''}${short ? ' is-short' : ''}${end - start >= 75 ? ' is-tall' : ''}`}
                         style={{
-                          top: pct(start),
-                          height: pct(end - start),
+                          ...vertical({ start, end }),
                           left: moving ? 0 : `calc((100% - var(--gap-r)) * ${p.column / p.columns})`,
                           width: moving ? 'calc(100% - var(--gap-r))' : `calc((100% - var(--gap-r)) * ${p.span / p.columns} - 2px)`,
                         }}
@@ -315,7 +321,7 @@ export function Grid(props: Props) {
                     );
                   })}
                   {preview && preview.day === d && !list.some((o) => o.key === preview.key) && (
-                    <div className={`event color-${preview.color} is-moving`} style={{ top: pct(preview.start), height: pct(preview.end - preview.start), left: 0, width: 'calc(100% - var(--gap-r))' }}>
+                    <div className={`event color-${preview.color} is-moving`} style={{ ...vertical(preview), left: 0, width: 'calc(100% - var(--gap-r))' }}>
                       <span className="event-title">{preview.title || '(No title)'}</span>
                       <span className="event-time">
                         {formatTime(preview.start)} – {formatTime(preview.end)}
@@ -323,7 +329,7 @@ export function Grid(props: Props) {
                     </div>
                   )}
                   {ghost && (
-                    <div className="event is-draft" style={{ top: pct(ghost.start), height: pct(ghost.end - ghost.start), left: 0, width: 'calc(100% - var(--gap-r))' }}>
+                    <div className="event is-draft" style={{ ...vertical(ghost), left: 0, width: 'calc(100% - var(--gap-r))' }}>
                       <span className="event-title">(No title)</span>
                       <span className="event-time">
                         {formatTime(ghost.start)} – {formatTime(ghost.end)}

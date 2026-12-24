@@ -14,11 +14,15 @@ export function Modal({
   className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressedOutside = useRef(false);
   // A layout effect, so close() runs while the dialog is still in the page;
   // only then does the browser put focus back.
   useLayoutEffect(() => {
     const d = ref.current;
-    if (d && !d.open) d.showModal();
+    if (d && !d.open) {
+      d.showModal();
+      d.scrollTop = 0; // focusing a button at the bottom would hide the top
+    }
     return () => d?.close();
   }, []);
   return (
@@ -30,9 +34,11 @@ export function Modal({
         e.preventDefault();
         onClose();
       }}
+      // The backdrop belongs to the dialog element itself. The press has to
+      // start there too: selecting text and letting go outside is not a click.
+      onPointerDown={(e) => (pressedOutside.current = e.target === ref.current)}
       onClick={(e) => {
-        // A click on the backdrop lands on the dialog element itself.
-        if (e.target === ref.current) onClose();
+        if (e.target === ref.current && pressedOutside.current) onClose();
       }}
     >
       {children}

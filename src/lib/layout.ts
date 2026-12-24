@@ -8,6 +8,15 @@
 // 4. Every event in the cluster gets width 1 / (columns in that cluster),
 //    then widens to the right across columns that are free for its whole time.
 
+/** Shorter events are drawn this long (in minutes), so the title can be read
+ *  and tapped. Their real times stay as they are. */
+const SHORTEST = 30;
+
+export function drawnSpan(start: number, end: number): { start: number; end: number } {
+  const top = Math.min(start, 1440 - SHORTEST);
+  return { start: top, end: Math.max(end, top + SHORTEST) };
+}
+
 export interface Span {
   id: string;
   start: number;
