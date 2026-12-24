@@ -1100,3 +1100,21 @@ kbd {
     transition: none !important;
   }
 }
+/* very narrow phones: title and view picker get a line of their own */
+@media (max-width: 359px) {
+  :root {
+    --topbar: 88px;
+  }
+  .topbar {
+    flex-wrap: wrap;
+    align-content: center;
+  }
+  .range-title {
+    order: 1;
+    flex: 1 0 160px;
+    padding-left: var(--space-3);
+  }
+  .view-pick {
+    order: 2;
+  }
+}

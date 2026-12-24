@@ -74,5 +74,6 @@ test('even 320px has no sideways scroll', async ({ page }) => {
   for (const view of ['3day', 'week', 'month', 'schedule']) {
     await open(page, `#/${view}/2027-01-06`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), view).toBe(320);
+    await expect(page.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 });
   }
 });
