@@ -60,7 +60,7 @@ A bad link falls back to the default view and today.
 | `events.ts` | The data and every change to it. A repeating event is stored **once** with a rule, an optional last day and a list of days to skip. An occurrence changed by hand is stored as its own event that points back to the series. |
 | `layout.ts` | Side-by-side placement: group events that overlap, give each the first free column, then widen it to the right while there is room. |
 | `history.ts` | Undo and redo, as a stack of earlier lists (at most 100). |
-| `storage.ts` | Saves to IndexedDB, one save after another. Checks saved data before using it. Keeps tabs in step with a `BroadcastChannel`. |
+| `storage.ts` | Saves to IndexedDB. The connection stays open, so a change is handed over at once and survives an immediate reload. Checks saved data before using it. Keeps tabs in step with a `BroadcastChannel`. |
 | `route.ts` | Reads and writes the URL, and works out which days a view shows. |
 | `shortcuts.ts` | The one shortcut table. Key presses and the `?` sheet both use it, so they can't disagree. |
 | `eventKeys.ts` | What a key means on a focused event: move, resize, delete, or go to the next event. |

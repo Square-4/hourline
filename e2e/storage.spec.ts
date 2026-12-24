@@ -33,12 +33,16 @@ test('two tabs stay in step', async ({ page, context }) => {
   await expect(eventIn(other, '2027-01-08', 'Run')).toHaveCount(0);
 });
 
-test('a change survives a reload straight after it', async ({ page }) => {
+test('a change survives a reload straight after it, ten times in a row', async ({ page }) => {
   await open(page, WEEK);
-  await eventIn(page, '2027-01-08', 'Walk').focus();
-  await page.keyboard.press('Alt+ArrowDown');
-  await page.reload();
-  await expect(eventIn(page, '2027-01-08', 'Walk')).toHaveAttribute('aria-label', /6:15pm/);
+  for (let i = 1; i <= 10; i++) {
+    await eventIn(page, '2027-01-08', 'Walk').focus();
+    await page.keyboard.press('Alt+Shift+ArrowDown'); // 15 minutes longer
+    await page.reload();
+    const end = 18 * 60 + 45 + i * 15;
+    const label = `${Math.floor(end / 60) - 12}${end % 60 ? `:${end % 60}` : ''}pm,`;
+    await expect(eventIn(page, '2027-01-08', 'Walk')).toHaveAttribute('aria-label', new RegExp(`– ${label}`));
+  }
 });
 
 test('blocked storage: says so and keeps working', async ({ page }) => {

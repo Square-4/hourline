@@ -22,28 +22,38 @@ function openDb(): Promise<IDBDatabase> {
     if (!('indexedDB' in globalThis)) return reject(new Error('no IndexedDB'));
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => (connection = null);
+      db.onversionchange = () => {
+        db.close();
+        connection = null;
+      };
+      connection = db;
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
     req.onblocked = () => reject(new Error('blocked'));
   });
 }
 
+// One connection stays open. A save can then hand its data to the browser at
+// once, before the page has any chance to reload or close.
+let connection: IDBDatabase | null = null;
+let opening: Promise<IDBDatabase> | null = null;
+
 function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return openDb().then(
-    (db) =>
-      new Promise<T>((resolve, reject) => {
-        const tx = db.transaction(STORE, mode);
-        const req = fn(tx.objectStore(STORE));
-        tx.oncomplete = () => {
-          db.close();
-          resolve(req.result);
-        };
-        tx.onerror = tx.onabort = () => {
-          db.close();
-          reject(tx.error);
-        };
-      }),
-  );
+  const go = (db: IDBDatabase) =>
+    new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(STORE, mode);
+      const req = fn(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = tx.onabort = () => reject(tx.error);
+      if (mode === 'readwrite') tx.commit?.();
+    });
+  if (connection) return go(connection);
+  opening ??= openDb().finally(() => (opening = null));
+  return opening.then(go);
 }
 
 export function isEvent(x: unknown): x is CalEvent {
@@ -84,14 +94,11 @@ export async function load(): Promise<{ events: CalEvent[] | null; status: LoadS
   return { events: null, status: 'reset' };
 }
 
-// Saves run one after another, so an older list can never land last.
-let queue: Promise<unknown> = Promise.resolve();
-
-export function save(events: CalEvent[]): Promise<void> {
+/** The browser runs writes in the order they were made, so an older list can
+ *  never land last. */
+export async function save(events: CalEvent[]): Promise<void> {
   const value: Saved = { version: VERSION, events };
-  const job = queue.then(() => run('readwrite', (s) => s.put(value, KEY)));
-  queue = job.catch(() => undefined);
-  return job.then(() => undefined);
+  await run('readwrite', (s) => s.put(value, KEY));
 }
 
 const channel = 'BroadcastChannel' in globalThis ? new BroadcastChannel('hourline') : null;
