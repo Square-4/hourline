@@ -79,8 +79,7 @@ React 18, TypeScript, Vite and plain CSS with custom properties. **React is the 
 
 ## AI use
 
-I'm entering the Clone Hackathon solo. I chose the reference app and what to build. **Claude Code (Anthropic)** helped me with formatting and cleaning the code
-
+Solo entry. I choose the reference app, scope, UX priorities, and what gets fixed, review the live build on my computer and phone, and read the architecture guide so I can explain how it works. Claude Code (Anthropic) acts as my coding assistant: it  tests, and documents from my instructions, including this proposal and the projects above. There are no templates or UI kits, and the README explains how AI was used.
 Nothing was copied from Google. Layout and behaviour were rebuilt from the public product and Google's own help page on keyboard shortcuts.
 
 ## Licence
