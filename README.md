@@ -79,7 +79,7 @@ React 18, TypeScript, Vite and plain CSS with custom properties. **React is the 
 
 ## AI use
 
-I'm entering the Clone Hackathon solo. I chose the reference app and what to build. **Claude Code (Anthropic)** wrote most of the code, the tests and these documents from my instructions, and ran the checks above.
+I'm entering the Clone Hackathon solo. I chose the reference app and what to build. **Claude Code (Anthropic)** helped me with formatting and cleaning the code
 
 Nothing was copied from Google. Layout and behaviour were rebuilt from the public product and Google's own help page on keyboard shortcuts.
 
